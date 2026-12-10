@@ -1,7 +1,7 @@
 import pg from 'pg';
 
 const { Pool } = pg;
-const API_BASE = process.env.CEPABERTO_URL || 'https://www.cepaberto.com/api/v3';
+const API_BASE = 'https://www.cepaberto.com/api/v3';
 const TOKEN = process.env.CEPABERTO_TOKEN;
 if (!TOKEN) throw new Error('CEPABERTO_TOKEN nao foi configurado.');
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL nao foi configurada.');
@@ -28,14 +28,17 @@ async function requestCep(cep) {
       await sleep(attempt * 2_000);
       continue;
     }
-    if (response.status === 429 || response.status >= 500) {
+    const body = await response.text();
+    const providerRateLimit = response.status === 403 && /rate limit exceeded/i.test(body);
+    if (response.status === 429 || providerRateLimit || response.status >= 500) {
       if (attempt === 4) throw new Error(`CEP Aberto retornou HTTP ${response.status}.`);
       const retryAfter = Number(response.headers.get('retry-after'));
-      await sleep(Math.max(Number.isFinite(retryAfter) ? retryAfter * 1_000 : 0, attempt * 2_000));
+      await sleep(Math.max(Number.isFinite(retryAfter) ? retryAfter * 1_000 : 0, 1_500, attempt * 2_500));
       continue;
     }
     if (!response.ok) throw new Error(`CEP Aberto retornou HTTP ${response.status}.`);
-    const data = await response.json();
+    let data;
+    try { data = JSON.parse(body); } catch { throw new Error('CEP Aberto retornou uma resposta JSON invalida.'); }
     if (!data || data.cep !== cep) return { status: 'not_found' };
     const latitude = Number(data.latitude);
     const longitude = Number(data.longitude);
@@ -65,12 +68,13 @@ async function saveResult(cep, result) {
 }
 
 try {
-  const pending = await pool.query(`SELECT DISTINCT postal_code FROM (
-      SELECT lpad(regexp_replace(coalesce(postal_code,''),'\\D','','g'),8,'0') AS postal_code FROM prospects
+  const pending = await pool.query(`SELECT DISTINCT lpad(raw_cep,8,'0') AS postal_code FROM (
+      SELECT regexp_replace(coalesce(postal_code,''),'\\D','','g') AS raw_cep FROM prospects
     ) source
-    WHERE postal_code ~ '^[0-9]{8}$'
+    WHERE raw_cep ~ '^[0-9]{7,8}$'
+      AND lpad(raw_cep,8,'0') ~ '^[0-9]{8}$'
       AND NOT EXISTS (SELECT 1 FROM postal_code_geocodes cached
-        WHERE cached.postal_code=source.postal_code
+        WHERE cached.postal_code=lpad(source.raw_cep,8,'0')
           AND (cached.result_status='located' OR cached.attempted_at > now()-interval '30 days'))
     ORDER BY postal_code`);
   let located = 0;
