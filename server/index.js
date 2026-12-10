@@ -166,12 +166,12 @@ app.get('/api/prospects', async (req, res, next) => {
     if (req.query.priority) { values.push(req.query.priority); where.push(`priority = $${values.length}`); }
     const result = await query(`SELECT p.id, p.company_name, p.trade_name, p.cnpj, p.primary_cnae, p.cnae_description,
       segment, city, state, address, latitude, longitude, status, priority, score, confidence, potential_min, potential_max,
-      product_families, score_reasons, source_name, assigned_to, p.updated_at,
+      product_families, score_reasons, source_name, assigned_to, postal_code, p.updated_at,
       macro.name AS macro_segment, micro.name AS micro_segment
       FROM prospects p
       LEFT JOIN macro_segments macro ON macro.id=p.macro_segment_id
       LEFT JOIN micro_segments micro ON micro.id=p.micro_segment_id
-      WHERE ${where.join(' AND ')} ORDER BY score DESC, p.updated_at DESC LIMIT 500`, values);
+      WHERE ${where.join(' AND ')} ORDER BY score DESC, p.updated_at DESC LIMIT 5000`, values);
     res.json(result.rows);
   } catch (error) { next(error); }
 });
