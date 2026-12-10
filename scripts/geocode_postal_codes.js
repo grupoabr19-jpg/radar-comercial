@@ -3,6 +3,9 @@ import pg from 'pg';
 const { Pool } = pg;
 const API_BASE = 'https://www.cepaberto.com/api/v3';
 const TOKEN = process.env.CEPABERTO_TOKEN;
+const scope = process.argv.find((argument) => argument.startsWith('--scope='))?.split('=', 2)[1] || 'prospects';
+const sourceTable = ({ prospects: 'prospects', customers: 'erp_customers' })[scope];
+if (!sourceTable) throw new Error('Use --scope=prospects ou --scope=customers.');
 if (!TOKEN) throw new Error('CEPABERTO_TOKEN nao foi configurado.');
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL nao foi configurada.');
 
@@ -68,15 +71,14 @@ async function saveResult(cep, result) {
 }
 
 try {
-  const pending = await pool.query(`SELECT DISTINCT lpad(raw_cep,8,'0') AS postal_code FROM (
-      SELECT regexp_replace(coalesce(postal_code,''),'\\D','','g') AS raw_cep FROM prospects
+  const pending = await pool.query(`SELECT DISTINCT CASE WHEN length(raw_cep)=7 THEN '0'||raw_cep ELSE raw_cep END AS postal_code FROM (
+      SELECT regexp_replace(coalesce(postal_code,''),'\\D','','g') AS raw_cep FROM ${sourceTable}
     ) source
-    WHERE raw_cep ~ '^[0-9]{7,8}$'
-      AND lpad(raw_cep,8,'0') ~ '^[0-9]{8}$'
+    WHERE raw_cep ~ $1
       AND NOT EXISTS (SELECT 1 FROM postal_code_geocodes cached
-        WHERE cached.postal_code=lpad(source.raw_cep,8,'0')
+        WHERE cached.postal_code=CASE WHEN length(source.raw_cep)=7 THEN '0'||source.raw_cep ELSE source.raw_cep END
           AND (cached.result_status='located' OR cached.attempted_at > now()-interval '30 days'))
-    ORDER BY postal_code`);
+    ORDER BY postal_code`, [scope === 'customers' ? '^[0-9]{8}$' : '^[0-9]{7,8}$']);
   let located = 0;
   let notFound = 0;
   for (let index = 0; index < pending.rows.length; index += 1) {
@@ -87,10 +89,10 @@ try {
     else notFound += 1;
     const finished = index + 1;
     if (finished % 50 === 0 || finished === pending.rows.length) {
-      console.log(JSON.stringify({ processed: finished, total: pending.rows.length, located, notFound }));
+      console.log(JSON.stringify({ scope, processed: finished, total: pending.rows.length, located, notFound }));
     }
   }
-  console.log(JSON.stringify({ complete: true, processed: pending.rows.length, located, notFound }));
+  console.log(JSON.stringify({ complete: true, scope, processed: pending.rows.length, located, notFound }));
 } finally {
   await pool.end();
 }
