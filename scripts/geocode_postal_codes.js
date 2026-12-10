@@ -66,8 +66,6 @@ async function saveResult(cep, result) {
 
 try {
   const pending = await pool.query(`SELECT DISTINCT postal_code FROM (
-      SELECT lpad(regexp_replace(coalesce(postal_code,''),'\\D','','g'),8,'0') AS postal_code FROM erp_customers
-      UNION ALL
       SELECT lpad(regexp_replace(coalesce(postal_code,''),'\\D','','g'),8,'0') AS postal_code FROM prospects
     ) source
     WHERE postal_code ~ '^[0-9]{8}$'
