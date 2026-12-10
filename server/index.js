@@ -165,10 +165,15 @@ app.get('/api/prospects', async (req, res, next) => {
     if (req.query.q) { values.push(`%${req.query.q}%`); where.push(`(company_name ILIKE $${values.length} OR city ILIKE $${values.length} OR cnpj ILIKE $${values.length})`); }
     if (req.query.priority) { values.push(req.query.priority); where.push(`priority = $${values.length}`); }
     const result = await query(`SELECT p.id, p.company_name, p.trade_name, p.cnpj, p.primary_cnae, p.cnae_description,
-      segment, city, state, address, latitude, longitude, status, priority, score, confidence, potential_min, potential_max,
+      segment, city, state, address, coalesce(geo.latitude,p.latitude) AS latitude,
+      coalesce(geo.longitude,p.longitude) AS longitude,
+      CASE WHEN geo.latitude IS NOT NULL AND geo.longitude IS NOT NULL THEN 'postal_code'
+        WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL THEN 'municipality_center' ELSE NULL END AS location_accuracy,
+      status, priority, score, confidence, potential_min, potential_max,
       product_families, score_reasons, source_name, assigned_to, postal_code, p.updated_at,
       macro.name AS macro_segment, micro.name AS micro_segment
       FROM prospects p
+      LEFT JOIN postal_code_geocodes geo ON geo.postal_code=lpad(regexp_replace(coalesce(p.postal_code,''),'\\D','','g'),8,'0')
       LEFT JOIN macro_segments macro ON macro.id=p.macro_segment_id
       LEFT JOIN micro_segments micro ON micro.id=p.micro_segment_id
       WHERE ${where.join(' AND ')} ORDER BY score DESC, p.updated_at DESC LIMIT 5000`, values);
@@ -190,11 +195,15 @@ app.get('/api/customers', async (req, res, next) => {
     values.push(limit);
     const result = await query(`SELECT c.id,c.customer_code,c.cnpj,c.company_name,c.trade_name,c.primary_cnae,
       c.primary_cnae_description,macro.name AS macro_segment,micro.name AS micro_segment,
-      c.city,c.state,c.address,c.days_since_last_sale,c.purchase_age_band,c.seller_name,m.latitude,m.longitude,
+      c.city,c.state,c.address,c.postal_code,c.days_since_last_sale,c.purchase_age_band,c.seller_name,
+      coalesce(geo.latitude,m.latitude) AS latitude,coalesce(geo.longitude,m.longitude) AS longitude,
+      CASE WHEN geo.latitude IS NOT NULL AND geo.longitude IS NOT NULL THEN 'postal_code'
+        ELSE 'municipality_center' END AS location_accuracy,
       CASE WHEN lower(coalesce(c.purchase_age_band,''))='sem venda' THEN 'inactive'
         WHEN c.days_since_last_sale < 90 THEN 'active'
         WHEN c.days_since_last_sale >= 90 THEN 'inactive' ELSE 'unknown' END AS portfolio_status
       FROM erp_customers c
+      LEFT JOIN postal_code_geocodes geo ON geo.postal_code=lpad(regexp_replace(coalesce(c.postal_code,''),'\\D','','g'),8,'0')
       LEFT JOIN municipalities m ON lower(btrim(m.city))=lower(btrim(c.city)) AND m.state=c.state
       LEFT JOIN macro_segments macro ON macro.id=c.macro_segment_id
       LEFT JOIN micro_segments micro ON micro.id=c.micro_segment_id
@@ -228,17 +237,21 @@ app.get('/api/customers/map', async (req, res, next) => {
     values.push(limit);
     const result = await query(`SELECT c.id,c.customer_code,c.cnpj,c.company_name,c.trade_name,c.primary_cnae,
       c.primary_cnae_description,macro.name AS macro_segment,micro.name AS micro_segment,
-      c.city,c.state,c.address,c.days_since_last_sale,c.purchase_age_band,c.seller_name,m.latitude,m.longitude,
+      c.city,c.state,c.address,c.postal_code,c.days_since_last_sale,c.purchase_age_band,c.seller_name,
+      coalesce(geo.latitude,m.latitude) AS latitude,coalesce(geo.longitude,m.longitude) AS longitude,
+      CASE WHEN geo.latitude IS NOT NULL AND geo.longitude IS NOT NULL THEN 'postal_code'
+        ELSE 'municipality_center' END AS location_accuracy,
       CASE WHEN lower(coalesce(c.purchase_age_band,''))='sem venda' THEN 'inactive'
         WHEN c.days_since_last_sale < 90 THEN 'active'
         WHEN c.days_since_last_sale >= 90 THEN 'inactive' ELSE 'unknown' END AS portfolio_status
       FROM erp_customers c
+      LEFT JOIN postal_code_geocodes geo ON geo.postal_code=lpad(regexp_replace(coalesce(c.postal_code,''),'\\D','','g'),8,'0')
       LEFT JOIN macro_segments macro ON macro.id=c.macro_segment_id
       LEFT JOIN micro_segments micro ON micro.id=c.micro_segment_id
       ${coverageJoin}
       ORDER BY CASE WHEN c.days_since_last_sale < 90 THEN 0 ELSE 1 END,c.company_name
       LIMIT $${values.length}`, values);
-    res.json({ rows: result.rows, limit, truncated: result.rowCount === limit, locationAccuracy: 'municipality_center' });
+    res.json({ rows: result.rows, limit, truncated: result.rowCount === limit });
   } catch (error) { next(error); }
 });
 
