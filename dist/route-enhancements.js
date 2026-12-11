@@ -342,8 +342,12 @@ async function saveRoute(button) {
       longitude: Number(navigation.route.destination_longitude),
     };
     saveEndpoints();
+    await app.loadLiveData();
     app.renderRoute();
-    app.showToast('Rota salva. Use “Enviar rota para o WhatsApp” para compartilhar.');
+    const customerCount = navigation.stops.filter((stop) => stop.customer_id).length;
+    app.showToast(customerCount
+      ? `Rota salva. ${customerCount} cliente(s) da rota também está(ão) disponível(is) para registrar visita como prospect.`
+      : 'Rota salva. Use “Enviar rota para o WhatsApp” para compartilhar.');
   } finally {
     button.disabled = false;
   }
@@ -543,8 +547,13 @@ document.addEventListener('submit', async (event) => {
   event.stopImmediatePropagation();
   const button = form.querySelector('button[type="submit"]');
   const values = new FormData(form);
-  const companyName = String(values.get('company') || '').trim();
-  const prospect = app.prospects.find((item) => item.name === companyName);
+  const prospectId = String(values.get('prospectId') || '');
+  const prospect = app.prospects.find((item) => item.id === prospectId);
+  if (!prospect) {
+    app.showToast('Selecione uma empresa válida para registrar a visita.');
+    return;
+  }
+  const companyName = prospect.companyName || prospect.name;
   const photo = values.get('photo');
   if (photo?.size > MAX_VISIT_PHOTO_BYTES) {
     app.showToast('A foto deve ter no máximo 5 MB.');
@@ -555,7 +564,7 @@ document.addEventListener('submit', async (event) => {
     return;
   }
   const submission = new FormData();
-  submission.append('prospectId', prospect?.id || '');
+  submission.append('prospectId', prospect.id);
   submission.append('companyName', companyName);
   submission.append('city', prospect?.cityName || '');
   submission.append('result', String(values.get('result') || ''));

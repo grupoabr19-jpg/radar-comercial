@@ -16,6 +16,7 @@ import { findMunicipality } from './municipalities.js';
 import { enrichCustomersCnae } from './cnae-enrichment.js';
 import { listSegments, reconcileReferenceSegmentMappings, reviewCnaeSegment } from './segments.js';
 import { detectVisitPhotoContentType, MAX_VISIT_PHOTO_BYTES, VISIT_PHOTO_TYPES } from './visit-media.js';
+import { ensureRouteCustomerProspect } from './route-prospects.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const defaultGoogleSheetUrl = 'https://docs.google.com/spreadsheets/d/18WarJapxqvW4s61k5rjE4qTGsDorr29rJ9QkOG0IO2M/edit';
@@ -699,12 +700,26 @@ app.post('/api/routes', async (req, res, next) => {
       destination?.latitude ?? null, destination?.longitude ?? null]);
     for (const [index, stop] of orderedStops.entries()) {
       if (!stop.companyName) throw new Error(`A parada ${index + 1} não possui empresa.`);
+      const customerProspect = stop.customerId
+        ? await ensureRouteCustomerProspect(client, stop.customerId)
+        : null;
+      if (!customerProspect && !stop.prospectId) {
+        const error = new Error(`A parada ${index + 1} não está vinculada a um cliente ou prospect.`);
+        error.status = 400;
+        throw error;
+      }
+      const customer = customerProspect?.customer;
       await client.query(`INSERT INTO route_stops
         (route_id, sequence_number, prospect_id, customer_id, company_name, address, city, state,
          latitude, longitude, appointment_at, planned_duration_minutes, notes)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [
-        route.rows[0].id, index + 1, stop.prospectId || null, stop.customerId || null,
-        stop.companyName, stop.address, stop.city, stop.state, stop.latitude, stop.longitude,
+        route.rows[0].id, index + 1, customerProspect?.id || stop.prospectId || null, customer?.id || null,
+        customer?.company_name || stop.companyName,
+        customer?.address || stop.address || null,
+        customer?.city || stop.city || null,
+        customer?.state || stop.state || null,
+        stop.latitude ?? customer?.latitude ?? null,
+        stop.longitude ?? customer?.longitude ?? null,
         stop.appointmentAt || null, stop.plannedDurationMinutes || 30, stop.notes,
       ]);
     }

@@ -140,7 +140,12 @@ def rows_from_zip(path: Path):
             raise RuntimeError(f"ZIP inesperado: {path.name} contem {len(members)} arquivos.")
         with archive.open(members[0]) as binary:
             with io.TextIOWrapper(binary, encoding="latin-1", newline="") as text:
-                yield from csv.reader(text, delimiter=";", quotechar='"')
+                # Some Receita Federal snapshots contain stray NUL bytes in
+                # otherwise valid CSV rows. The stdlib CSV reader rejects the
+                # complete file when it sees one, so remove only that invalid
+                # control byte while preserving the streaming parser.
+                sanitized_lines = (line.replace("\0", "") for line in text)
+                yield from csv.reader(sanitized_lines, delimiter=";", quotechar='"')
 
 
 def read_domain(session: requests.Session, token: str, snapshot: str, filename: str, workdir: Path) -> dict[str, str]:
@@ -184,8 +189,17 @@ def score_for(customer_count: int, coverage_type: str, size: str) -> int:
 
 
 def main() -> None:
+    """Executa a descoberta usando exclusivamente o schema atual do CRM Aster."""
+    if __package__:
+        from scripts.crm_prospect_discovery import main as current_main
+    else:
+        from crm_prospect_discovery import main as current_main
+    current_main()
+
+
+def _legacy_main() -> None:
     database_url = os.environ.get("DATABASE_URL", "").strip()
-    token = os.environ.get("RFB_SHARE_TOKEN", "YggdBLfdninEJX9").strip()
+    token = os.environ.get("RFB_SHARE_TOKEN", "").strip()
     max_cnaes = int(os.environ.get("DISCOVERY_MAX_CNAES", "40"))
     min_customers = int(os.environ.get("DISCOVERY_MIN_CUSTOMERS_PER_CNAE", "3"))
     max_prospects = int(os.environ.get("DISCOVERY_MAX_PROSPECTS", "5000"))

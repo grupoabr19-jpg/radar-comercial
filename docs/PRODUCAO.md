@@ -48,3 +48,5 @@ O recurso exige HTTPS (ou `localhost`) e permissão explícita do usuário. Para
 ## Evidências de visita
 
 No formulário **Registrar visita**, o vendedor pode capturar a geolocalização do celular e anexar uma foto; ambos são opcionais. A localização é solicitada apenas ao tocar em **Capturar minha localização**, requer HTTPS e permissão do navegador, e é armazenada com a precisão informada pelo dispositivo. A foto aceita JPG, PNG ou WebP de até 5 MB, é validada no servidor e armazenada em `visit_photos` no PostgreSQL. O acesso às imagens passa pela API autenticada; excluir uma visita também exclui sua foto.
+
+Ao salvar uma rota que contenha clientes do ERP, cada cliente é criado ou vinculado a um registro de prospect, sem duplicar o registro quando já existe um prospect com o mesmo CNPJ. Assim, os clientes da rota ficam disponíveis no seletor **Registrar visita**. A migração `009_route_customer_prospects.sql` adiciona o vínculo entre o prospect e o cliente original.

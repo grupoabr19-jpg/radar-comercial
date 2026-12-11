@@ -100,6 +100,8 @@ As alterações de mapa e roteamento que já constam no repositório foram manti
 
 O registro de visita também permite anexar opcionalmente a localização atual do celular e uma foto. A posição é capturada somente após ação explícita e consentimento do navegador; a imagem JPG, PNG ou WebP é limitada a 5 MB e guardada no PostgreSQL, em uma tabela separada. A foto só é entregue pela API autenticada.
 
+Ao salvar uma rota, os clientes selecionados da base ERP passam a ter um registro de prospect vinculado para que possam ser escolhidos no registro de visita. Prospects com o mesmo CNPJ são reutilizados; a relação com o cliente ERP é armazenada por `route_customer_id`.
+
 Antes de executar a migração ou o enriquecimento em produção, instalar as dependências Node do projeto, rodar a suíte de testes, revisar a migração em ambiente de teste e confirmar a execução controlada dos lotes. Nenhuma migração foi executada nem nenhuma chamada em massa à BrasilAPI foi iniciada durante esta implementação.
 
 ## Arquivos úteis para continuar

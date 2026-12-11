@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 360
     env:
       DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
-      RFB_SHARE_TOKEN: ${{ vars.RFB_SHARE_TOKEN || 'YggdBLfdninEJX9' }}
+      RFB_SHARE_TOKEN: ${{ vars.RFB_SHARE_TOKEN }}
       RFB_SNAPSHOT: ${{ inputs.snapshot }}
       DISCOVERY_MAX_PROSPECTS: ${{ inputs.max_prospects || '5000' }}
       DISCOVERY_MAX_CNAES: "40"
